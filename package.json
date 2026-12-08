@@ -89,12 +89,12 @@
       "platform": "web"
     },
     "compatibility": {
-      "dsh": "0.2.3-alpha.2",
+      "dsh": "0.2.2-rc.5",
       "dshReleases": {
         "0.2.0-rc.2": "compatible",
         "0.2.1-rc.2": "compatible",
         "0.2.2-rc.5": "compatible",
-        "0.2.3-alpha.2": "compatible"
+        "0.2.3-alpha.3": "compatible"
       },
       "profiles": [
         "web"
@@ -103,8 +103,11 @@
   },
   "scripts": {
     "build": "node plugin-src/client/build.mjs && node plugin-src/host/build.mjs",
+    "build:lite": "node plugin-src/client/build.mjs --channels=feishu && node plugin-src/host/build.mjs --channels=feishu",
     "test": "node --test test/*.test.mjs test/channels/*/*.test.mjs",
-    "check": "npm run build && npm test && node scripts/verify-package.mjs"
+    "check": "npm run build && npm test && node scripts/verify-package.mjs",
+    "build:full": "node plugin-src/client/build.mjs --channels=all && node plugin-src/host/build.mjs --channels=all",
+    "prepublishOnly": "npm run build:full && node scripts/verify-package.mjs"
   },
   "engines": {
     "node": ">=22.19"

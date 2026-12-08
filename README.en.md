@@ -49,10 +49,10 @@
 <table width="100%">
   <tr>
     <td width="180" align="center" valign="middle">
-      <a href="https://88api.ai/sign-up?aff=lJoL"><img src="assets/sponsors/88api.jpg" alt="88API Token Aggregation Platform" width="150"></a>
+      <a href="https://88api.net/sign-up?aff=lJoL"><img src="assets/sponsors/88api.jpg" alt="88API Token Aggregation Platform" width="150"></a>
     </td>
     <td valign="middle">
-      <a href="https://88api.ai/sign-up?aff=lJoL"><strong>88API Token Aggregation Platform</strong></a> sponsors this project! Operated by a Hong Kong company, 88API is an all-in-one, multi-model API platform for developers, creators, and AI application users. Its unified interface connects text, image, speech, and video models for workflows including AI coding, translation, content creation, voiceovers, image generation, and video generation. It offers high-quality, discounted access to official DeepSeek inference services and self-hosted DeepSeek inference on its own B300 clusters. It supports major international payment methods, provides invoices, and offers enterprise-grade reliable service. <a href="https://88api.ai/sign-up?aff=lJoL"><strong>Sign up through this link to receive exclusive bonus credits!</strong></a>
+      <a href="https://88api.net/sign-up?aff=lJoL"><strong>88API Token Aggregation Platform</strong></a> sponsors this project! Operated by a Hong Kong company, 88API is an all-in-one, multi-model API platform for developers, creators, and AI application users. Its unified interface connects text, image, speech, and video models for workflows including AI coding, translation, content creation, voiceovers, image generation, and video generation. It offers high-quality, discounted access to official DeepSeek inference services and self-hosted DeepSeek inference on its own B300 clusters. It supports major international payment methods, provides invoices, and offers enterprise-grade reliable service. <a href="https://88api.net/sign-up?aff=lJoL"><strong>Sign up through this link to receive exclusive bonus credits!</strong></a>
     </td>
   </tr>
   <tr>
@@ -131,6 +131,8 @@ Feishu group chats accept messages from other bots that explicitly mention the c
 
 Built-in channels with image input support can send JPEG, PNG, and WebP images, plus GIFs sent as image files, with optional captions to Harness. By default, original images can be up to 30 MB each, with up to 20 images per message. Originals are saved in the Session workspace; model copies are resized or compressed to 5 MB each and 20 MB total. Images that still exceed the budget, or are rejected by a non-vision model, are delivered as workspace files. These four limits can be changed under General settings → Attachments → Image input for subsequent messages. Originals follow attachment retention settings. Higher model limits increase request size, latency and model cost, and remain subject to platform and Host limits. iMessage's MVP supports text DMs only. Downloading images or files from Feishu user messages requires the `im:message:readonly` tenant scope, shown on the confirmation page as **Read direct and group messages**; Feishu currently offers no narrower image-only scope for that download endpoint. Apps created through the built-in QR flow request it by default; for existing or manually connected apps, click **Complete permissions** on the IM Bot settings page and scan the QR code to incrementally add that scope, `im:resource` for uploading bot-sent images or files, `application:app_slash_command:read` / `write` for the native command panel, and the card callback.
 
+Feishu merged-forward records can be sent directly or quoted in a follow-up question. Their text is fetched lazily at prompt time, preserving API sibling order, `upper_message_id` hierarchy, sender IDs and original timestamps as reference data—not local commands. Expansion is bounded to 100 messages (including containers), four child levels and 7,000 characters, with explicit truncation or missing-child markers; no original-chat or nested-ID lookups are performed. Images, files and other embedded media are marked as not downloaded: send those attachments separately. Feishu's [resource API](https://open.feishu.cn/document/server-docs/im-v1/message/get-2) explicitly does not support merged forwards or their children. The [message API](https://open.feishu.cn/document/server-docs/im-v1/message/get) still requires message-read permissions and visibility (`im:message.group_msg` additionally for groups); failures are not presented as successfully read empty records. Reading directly forwarded text was verified with a live bot; quoted follow-ups are covered by mocked regression tests.
+
 ### Shared group messages and files
 
 WhatsApp, Feishu, Telegram, Discord, Slack, and QQ can automatically save received group messages and attachments, including messages without mentions when the platform permits delivery. Recording is enabled by default and does not itself trigger a model reply. Mention a bot in the group to search records, summarize discussions, or read files on demand.
@@ -200,6 +202,34 @@ npx -y github:xmanrui/dsh-im install
 
 A GitHub-source installation fetches and builds a Git dependency directly. With pnpm 10 or newer, the profile may first need an `allowBuilds` entry in `pnpm-workspace.yaml`. Most users should prefer the stable npm release.
 
+> **On a “different pnpm major” error** (the one suggesting `run the pnpm major that built this node_modules`, or a localized note that this profile's `node_modules` was built by another pnpm major): the profile's `node_modules` was created by a different pnpm major (say 10.x) than the one performing this install (say 11.x). How pnpm treats cross-major `node_modules` varies by version (12.17 and newer refuse outright with `ERR_PNPM_MODULES_BREAKING_CHANGE`), and every version appends its own directory under any `storeDir`, so overriding `storeDir` cannot fix it and the automatic rollback fails the same way once an install goes wrong. Pick one remedy and retry:
+>
+> 1. **Rebuild from scratch (recommended; the only option for plugin-market UI installs)**: quit DSH, delete the profile's `node_modules`, and install again. Previously installed plugins are restored from the profile's `package.json`; every package is downloaded once more:
+>
+>    ```sh
+>    # macOS / Linux (adjust the profile name)
+>    rm -rf ~/.dsh/profiles/web/node_modules
+>    ```
+>
+>    ```powershell
+>    # Windows PowerShell
+>    Remove-Item -Recurse -Force "$env:USERPROFILE\.dsh\profiles\web\node_modules"   # adjust the profile name
+>    ```
+>
+> 2. **Run the CLI install with the pnpm major that built this `node_modules`**: put that pnpm first on `PATH` (on macOS with Homebrew it lives in `/opt/homebrew/bin`):
+>
+>    ```sh
+>    # macOS / Linux
+>    PATH="/opt/homebrew/bin:$PATH" dsh plugin --profile web add --save-exact github:xmanrui/dsh-im
+>    ```
+>
+>    ```powershell
+>    # Windows PowerShell
+>    $env:PATH = "<folder containing pnpm 10.x>;$env:PATH"; dsh plugin --profile web add --save-exact github:xmanrui/dsh-im
+>    ```
+>
+> `npx -y github:xmanrui/dsh-im install` detects this mismatch before invoking pnpm (including the JSON-format `.modules.yaml` pnpm 12 writes) and prints the same guidance.
+
 After installation, follow the built-in instructions on each channel page to scan a QR code or enter credentials. Secrets and Tokens are sent only to the local Harness Host and stored through its protected credential provider; status responses and bot lists never return them.
 
 If this machine must use a forward proxy to reach Feishu, set `HTTPS_PROXY` to a full HTTP proxy URL before starting `dsh web` (for example, `http://proxy:8080`; lowercase `https_proxy` is also supported, with `HTTP_PROXY` accepted as a fallback), then restart the Host after changing it. Feishu registration and credential verification reuse the SDK's proxy-aware HTTP client, while the message WebSocket explicitly uses that proxy; the WebSocket path does not currently read `ALL_PROXY` or `NO_PROXY`.
@@ -227,6 +257,7 @@ Use the proxy URL required by your network and restart the Host after changing i
 | Feishu command panel | Each Feishu bot decides, under **More settings → Command panel**, which commands the "/" list in the chat input offers and in what order. *Follow the default* keeps the shipped 34-command manifest (updated with the plugin); *custom* is exactly the chosen commands in the chosen order. Hiding a command only removes it from the list — typing it by hand still works — and commands added outside this manifest are never removed. Once one bot is set up, **Save and copy to the other bots** writes the same panel to every other bot on the channel (their own panel settings are overwritten; offline bots pick it up when they start). The bot syncs the panel in the background after saving, so a change takes a moment with many commands. |
 | Feishu topic on mention | On by default. Mentioning the bot in a group or a private chat opens a dedicated Feishu topic under that message, and both the question and the answer stay inside it. The topic is an independent conversation in the dsh session list, and later messages in the topic belong to the same conversation. A bare "@bot" (which opens the menu) opens no topic, and messages without a mention stay in the chat's own conversation. Turn it off from the bot card's "Group" settings to return to flat replies in groups and private chats alike. |
 | Feishu task progress display | Each Feishu bot can hide progress or use Live process, Live process card, or step-by-step messages. Live process uses Feishu's native thinking-process surface for reasoning, tool calls, and results, then sends the final answer separately. It requires Feishu desktop 7.70, mobile 7.74, or newer. Feishu's native thinking process currently cannot be posted inside a topic, so turns in a topic use the Live process card instead and keep the process and the answer in the topic. |
+| Feishu new-session menu | On by default. After `/new` starts a new Session, the bot sends the **Assistant center** card right after the text receipt so the Session, workspace, preset, and model can be picked in one place. Turn it off on the bot card and `/new` replies with the text receipt only, like the other channels. |
 | Feishu voice interaction | Configure each Feishu bot independently under **More settings → Voice** on its bot card (optional channel capability, off by default). When enabled, voice messages are transcoded with ffmpeg and transcribed by DashScope `qwen3-asr-flash`, then processed through the normal text pipeline (commands, Sessions, model calls, and file delivery behave identically); the same turn's answer is also synthesized with `qwen3-tts-flash` as a voice reply to the original message. If transcription fails, the bot falls back explicitly to the existing text/image/file-only notice. The DashScope key is managed in the plugin credential store by environment variable name (`secretRef`, default `DASHSCOPE_API_KEY`) and never enters bot configuration. The ASR model, TTS model, reply voice (official `qwen3-tts-flash` voices such as Cherry, Serena, Bella, Chelsie, Momo, Katerina), and ffmpeg path are per-bot settings. It requires a working local ffmpeg and a key that can reach DashScope. |
 | Session channel identity | Sessions from the local Host's IM channels and AI Office are marked with their source. The Web Session list and search results display channel logos in place of prefixes such as “WeChat ·”, preserving DSH's automatic title generation and updates. Existing Sessions receive the prefix when next loaded. |
 
@@ -316,7 +347,7 @@ A binding change is announced synchronously, so a subscriber keeps its own sessi
 | `/help` | Show the commands and usage supported by the bot. |
 | `/menu`, `/m` | Open the Feishu, DingTalk or Enterprise WeChat interactive menu. DingTalk arranges session, workspace, preset and model dropdowns in two columns; selections apply immediately and update the same card. WeCom requires Apply after selecting; open its menu explicitly with `/m` or `/menu`. Entering a direct chat does not open it automatically. Action buttons return their result without sending the menu again. Menus include new session, stop, compact, clear context, status and help buttons. |
 | QQ `/menu`, `/m` | Open a button and numbered menu for session selection, workspace, mode/preset, model, new session, session list, stop, compact, steering, archived-session visibility, status and help. Lists support pagination; reply with a number when buttons are unavailable. Menus are scoped to the chat and actor and expire after 15 minutes or restart. Ordinary messages exit number selection; questions, approvals and batch input retain priority. |
-| `/new` | Unbind the current chat so its next ordinary message starts a new Harness Session. |
+| `/new [title]` | Start a new Harness Session with an optional title. Feishu rejects switches during an active task and creates the Session immediately when idle. Chats bound to DS Bot must be unbound before switching Sessions. Feishu also sends the Assistant center card after the text receipt by default; turn it off on the bot card. |
 | `/status` | Check the connection between the current bot and DeepSeek Harness. |
 | `/version` | Show the version of the running dsh-im plugin. |
 | `/models` | List every currently configured model with a number. |
@@ -390,13 +421,13 @@ Startup configuration validation failures also include `file`, `field`, and `iss
 
 ## Local development
 
-The latest dsh-im follows the latest DSH, with DSH `0.2.3-alpha.2` (Session format V4) as this update's supported baseline. New features and fixes do not add compatibility branches for older DSH versions; existing unrelated compatibility code remains in place. Older hosts should use the corresponding historical plugin release. `package.json` declares only the host versions actually verified for this build, without promising support for untested future releases. After upgrading the plugin, restart the Host and refresh the settings page so both sides use the same plugin build.
+The latest dsh-im follows the latest DSH, with DSH `0.2.2-rc.5` (Session format V4) as this update's supported baseline. New features and fixes do not add compatibility branches for older DSH versions; existing unrelated compatibility code remains in place. Older hosts should use the corresponding historical plugin release. `package.json` declares only the host versions actually verified for this build, without promising support for untested future releases. After upgrading the plugin, restart the Host and refresh the settings page so both sides use the same plugin build.
 
-DSH `0.2.3-alpha.2` requires an explicit caller `peer` on internal Gateway requests. The shared adapter creates it through Host Connection, reuses it for unary and streaming calls across all channels, and disposes it when the plugin unloads.
+dsh-im `5.11.0` has also been verified with DSH `0.2.3-alpha.3`, now registered in `dsh.compatibility.dshReleases`. Validation covered Host integration, 866 focused regression tests, and two real Feishu conversation turns through model replies and streaming cards. Other channels have not individually undergone live send/receive validation on this host version. The supported baseline remains `0.2.2-rc.5`.
+
+DSH `0.2.2-rc.5` requires an explicit caller `peer` on internal Gateway requests. The shared adapter creates it through Host Connection, reuses it for unary and streaming calls across all channels, and disposes it when the plugin unloads.
 
 Adapting to 0.2.2-rc.5 touches two host-version-bound declarations: `dsh.compatibility` in `package.json` (the verified baseline) and `dsh.client.inject` (client load order). The slot service now comes from `@deepseek-ai/dsh-client-ui-renderer` and the workspace service from `@deepseek-ai/dsh-client-ui-workspace`; `@deepseek-ai/dsh-client-runtime` stopped shipping after 0.1.1-rc.2 and `@deepseek-ai/dsh-client-ui-slots` is not a loadable client row, so neither belongs in `inject` — naming them on 0.2.2-rc.5 leaves the client row waiting for a dependency that never arrives. `test/package-client-inject.test.mjs` pins the list, and `scripts/verify-package.mjs` checks that the `dsh.compatibility` baseline is one `dshReleases` marks compatible and that `inject` names neither retired package.
-
-The Cordis 4.2 root-context change is what adapting to 0.2.3-alpha.2 hinges on: the root context is no longer the string property `ctx.root` but `ctx[Symbol.for('cordis.root')]`, and reading `ctx.root` on a fiber-backed plugin context throws `cannot get property "root" without inject`, which failed every IM channel at the config-loading startup stage. The plugin now reads the root context through `hostRootContext(ctx)` in `plugin-src/host/cordis-compat.mjs` — it probes the Cordis 4.2 symbol first and falls back to the legacy `ctx.root`, so old and new hosts both work; the readers in `harness-connection`, `harness-peer`, `session-sync-coordinator`, `modern-harness-api`, and `index` all go through it, and the Weixin channel was verified live on 0.2.3-alpha.2.
 
 Source details, guidance, and quoted replies now use the V4 `plugin:dsh-im` source kind, fixing `SessionFormatError: format v4 message requires a producer-owned source kind`. Message ordering, user text, and session-level guidance deduplication retain their existing behavior. The host owns historical Session migration.
 
@@ -407,6 +438,22 @@ node bin/dsh-im.mjs install --source .
 ```
 
 `npm run check` runs unit tests, builds the Host and Client artifacts, and verifies that the published package contains neither credentials nor standalone channel settings-page registrations.
+
+### Building only the channels you use
+
+The default build packs every channel into one Host bundle. When a host only runs one or two of them, `DSH_IM_CHANNELS` (comma separated) or `--channels=` keeps just those:
+
+```sh
+DSH_IM_CHANNELS=feishu npm run build
+npm run build:lite   # same thing, without shell-specific env syntax
+```
+
+- A dropped channel is replaced by an empty module at build time: its implementation and SDK never enter the bundle, and it is absent from the Host channel list and the settings page;
+- an unknown channel name fails the build instead of shipping a bundle that quietly lacks it;
+- the published `dependencies` are unchanged — this shrinks the artifact only; trimming dependencies per deployment stays a packaging decision;
+- measured on v5.10.0 with `--channels=feishu`: `lib/index.js` 10.15 MB → 4.32 MB, `lib/client.js` 1.89 MB → 1.48 MB.
+
+For an official release, `npm publish` runs `prepublishOnly` to rebuild all channels and verify the package, overriding `DSH_IM_CHANNELS` and any previous lite artifacts. Use `npm run build:full` to restore the full build manually. A custom lite build can still be packaged with `npm pack`.
 
 After building, run `node scripts/verify-injected-context.mjs /path/to/built/deepseek-harness` to exercise the bundled context hook against real DSH V4 JSONL persistence. It covers plain messages, source details, guidance, quoted replies, combined blocks, and multipart text, including reopening the log and appending another turn. The script loads components from the supplied host and cleans up its temporary Session directory; no bot credentials or model requests are needed.
 
@@ -571,6 +618,7 @@ The initial list is based on user accounts in [GitHub Contributors](https://gith
     </tr>
     <tr>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/zaakirio" title="zaakirio"><img src="https://avatars.githubusercontent.com/u/90780598?s=80" width="80" alt="zaakir"/><br /><sub><b>zaakir</b></sub></a><br /><a href="https://github.com/xmanrui/dsh-im/commit/dcd7cd64d80bd246e5e85912a7ee62a2d4572c05" title="Code">💻</a> <a href="https://github.com/xmanrui/dsh-im/commit/dcd7cd64d80bd246e5e85912a7ee62a2d4572c05" title="Documentation">📖</a> <a href="https://github.com/xmanrui/dsh-im/commit/dcd7cd64d80bd246e5e85912a7ee62a2d4572c05" title="Tests">⚠️</a> <a href="https://github.com/xmanrui/dsh-im/commit/dcd7cd64d80bd246e5e85912a7ee62a2d4572c05" title="Translation">🌍</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/starskyzheng" title="starskyzheng"><img src="https://avatars.githubusercontent.com/u/12579814?s=80" width="80" alt="starskyzheng"/><br /><sub><b>starskyzheng</b></sub></a><br /><a href="https://github.com/xmanrui/dsh-im/pull/534" title="Code">💻</a> <a href="https://github.com/xmanrui/dsh-im/pull/534" title="Tests">⚠️</a></td>
     </tr>
   </tbody>
 </table>

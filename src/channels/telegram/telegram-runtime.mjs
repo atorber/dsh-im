@@ -104,10 +104,13 @@ function mentionedUsername(message, username) {
     [message?.caption, message?.caption_entities],
   ].some(([text, entities]) => typeof text === 'string' && Array.isArray(entities)
     && entities.some((entity) => {
-      if (entity?.type !== 'mention' || !Number.isInteger(entity.offset)
+      if (!['mention', 'bot_command'].includes(entity?.type) || !Number.isInteger(entity.offset)
         || !Number.isInteger(entity.length)) return false;
-      return text.slice(entity.offset, entity.offset + entity.length).toLowerCase()
-        === `@${username.toLowerCase()}`;
+      const covered = text.slice(entity.offset, entity.offset + entity.length).toLowerCase();
+      // A command picked from the group menu is `/cmd@bot`: the suffix addresses this bot.
+      return entity.type === 'mention'
+        ? covered === `@${username.toLowerCase()}`
+        : covered.endsWith(`@${username.toLowerCase()}`) && covered.startsWith('/');
     }));
 }
 
@@ -1828,9 +1831,13 @@ export class TelegramRuntime {
           logger: this.#logger,
         });
         accepted = true;
+        // Pass the bot's steer/queue setting explicitly, matching DingTalk and
+        // Discord; the bridge would otherwise fall back to the same scoped
+        // harness getter, but an explicit value keeps the wiring visible.
+        const busyMessageMode = this.#harness.currentBusyMessageMode?.() ?? 'queue';
         // The bridge owns turn ordering; awaiting it here would park the
         // conversation behind a turn that waits for the user.
-        void this.#bridge.accept(message, { contextSnapshot }).catch((error) => {
+        void this.#bridge.accept(message, { contextSnapshot, busyMessageMode }).catch((error) => {
           if (signal.aborted) return;
           this.#logger.error?.(
             `[dsh-im:telegram] bot ${this.#config.botId} message handling failed:`,

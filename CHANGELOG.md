@@ -6,14 +6,44 @@ This file records the notable changes in each dsh-im release. Its format follows
 
 ## [Unreleased]
 
-## [5.12.0] - 2026-12-02
+## [5.12.0] - 2026-12-05
+
+### Fixed / 修复
+
+- 飞书带标题的 `/new` 可在消息队列外处理。卡片操作超时时可回退到文字投递，后台任务完成后可向聊天发送结果。
+  Feishu handles titled `/new` commands outside the message queue, preserves text fallback when card operations time out, and delivers background job results.
+- WhatsApp 在 Web 版本遭拒时可恢复连接，并过滤控制事件。
+  WhatsApp recovers from Web version rejection and filters control events.
+
+- 微信发送 `.mp4`、`.mov` 或 `.m4v` 产物时优先使用 iLink 原生视频消息（`media_type=2`、`video_item`）。仅在服务明确拒绝原生视频时回退为文件；遇到限流、取消或投递结果不确定时不会立即重发。
+  Weixin sends `.mp4`, `.mov`, and `.m4v` artifacts as native iLink video messages (`media_type=2`, `video_item`). An explicit provider rejection can fall back to a file; rate-limited, canceled, or uncertain deliveries are not retried as files. ([#613](https://github.com/xmanrui/dsh-im/pull/613))
+
+- 目标续跑的轮次在「刚刚由 IM 消息创建/接续」时整轮静默：事件归属原先按 `#isImTurn()` 快照判断，而上一条 IM 回答还在投递、`#imTurnKeys` 尚未清空，Goal driver 已经在同一个 `turn/end` 后开了下一轮，于是这一轮被误判成 IM 回合整个丢弃——不开卡、不推工具、不推结果。现在归属由事件自身决定（`source.kind === "goal"` 才开轮，过程事件按 `turn` 精确匹配），人手回合改为只交还卡片不封卡，并在开卡前等待上一条 IM 回合封卡完成。
+  The first continuation round stayed silent when a Goal was created or continued straight out of an IM message: ownership was read from an `#isImTurn()` snapshot while the previous IM answer was still being delivered, so the round the Goal driver had already opened in the same tick was dropped as if it were an IM turn — no card, no tool progress, no result. Ownership now comes from the events themselves (`source.kind === "goal"` opens a round, process events match their `turn`), a human turn hands the card back without sealing it, and a new round waits for the previous IM turn to seal its card first.
+
+- 交接等待期间若会话已重新绑定或连接已关闭，放弃旧 Goal 的建卡，避免旧会话内容进入新绑定。
+  Recheck conversation binding and connection lifetime after handover waits so an old Goal cannot open a card after rebinding or shutdown.
 
 ### Changed / 变更
 
-- 适配 DSH `0.2.3-alpha.2`（Cordis 4.2）：宿主的根上下文从字符串属性 `ctx.root` 改为 `ctx[Symbol.for('cordis.root')]`，在 fiber 承载的插件上下文上读取 `ctx.root` 直接抛出 `cannot get property "root" without inject`，全部 IM 渠道都在「加载渠道配置」阶段启动失败。新增 `plugin-src/host/cordis-compat.mjs` 的 `hostRootContext(ctx)`，先探测 Cordis 4.2 的符号属性、再回退旧版 `ctx.root`，新旧宿主均可工作；`harness-connection`、`harness-peer`、`session-sync-coordinator`、`modern-harness-api`、`index` 五处根上下文读取全部改走该函数。`dsh.compatibility` 基线改到本次验证的宿主版本 `0.2.3-alpha.2` 并登记为兼容，`dsh.client.inject` 保持不变，设置页的版本兼容说明补上当前基线，`test/package-client-inject.test.mjs` 断言同步更新。微信渠道已在 0.2.3-alpha.2 真机验证恢复正常。
-  Adapt to DSH `0.2.3-alpha.2` (Cordis 4.2): the host's root context moved from the string property `ctx.root` to `ctx[Symbol.for('cordis.root')]`, and reading `ctx.root` on a fiber-backed plugin context throws `cannot get property "root" without inject`, which failed every IM channel at the config-loading startup stage. A new `hostRootContext(ctx)` in `plugin-src/host/cordis-compat.mjs` probes the Cordis 4.2 symbol first and falls back to the legacy `ctx.root`, working on old and new hosts alike; all five root-context readers in `harness-connection`, `harness-peer`, `session-sync-coordinator`, `modern-harness-api`, and `index` now go through it. The `dsh.compatibility` baseline moves to the host version this build was verified against (`0.2.3-alpha.2`) and is listed as compatible, `dsh.client.inject` is unchanged, the settings update panel documents the current baseline, and `test/package-client-inject.test.mjs` assertions were updated. The Weixin channel was verified live on 0.2.3-alpha.2 and reads status normally again.
+- 补登 DSH `0.2.3-alpha.3` 兼容性，保留 `0.2.2-rc.5` 支持基线，并同步中英文文档。依据 dsh-im `5.11.0` 的 Host 集成、866 项针对性回归测试及飞书两轮真实对话验证；其他渠道尚未逐一完成该宿主版本的真实收发验证。
+  Registered compatibility with DSH `0.2.3-alpha.3`, retained the `0.2.2-rc.5` baseline, and synchronized both READMEs. Evidence comes from dsh-im `5.11.0` Host integration, 866 focused regression tests, and two real Feishu conversation turns; other channels have not individually undergone live send/receive validation on this host version.
 
-## [5.11.0] - 2026-11-26
+### Added / 新增
+
+- 飞书新增按机器人的「新会话后打开助手中心」开关，默认开启并保持现有行为：发送 `/new` 后仍会在文字回执之后补发「助手中心」卡片。关闭后 `/new` 只回复文字回执，与其他渠道一致；切换立即生效，无需重连。配置存于机器人设置（`menuOnNew`，RPC `bot.menu-on-new.set`）。
+  Feishu gains a per-bot **Open assistant center after a new Session** switch, on by default so `/new` keeps posting the Assistant center card after its text receipt. Turning it off makes `/new` reply with the text receipt only, like the other channels; the change applies immediately without reconnecting. The setting lives in bot configuration (`menuOnNew`, RPC `bot.menu-on-new.set`).
+
+- 飞书可读取合并转发记录，并在引用后续提问时带上相关上下文。Discord 将 Markdown 表格显示为对齐的代码块。
+  Feishu reads merged-forward records and includes them as context in quoted follow-ups. Discord renders Markdown tables as aligned code blocks.
+
+- 微信新增 `bot.session-binding.get` 和 `bot.session-binding.set` 管理 RPC，用于读取和切换私聊的 Session 绑定。写入复用现有会话绑定流程，仅限当前微信账号所有者的单聊及其当前工作区；归档会话、过期绑定和已绑定 DS Bot 的对话不能用此接口切换。
+  Weixin adds management RPCs `bot.session-binding.get` and `bot.session-binding.set` to read and switch private-chat Session bindings. Writes reuse the existing binding flow and are limited to the account owner’s private chat and its current workspace; archived Sessions, stale bindings, and DS Bot-managed conversations cannot be switched through this endpoint. ([#561](https://github.com/xmanrui/dsh-im/pull/561))
+
+- 新增构建期渠道选择：`DSH_IM_CHANNELS`（逗号分隔）或 `--channels=` 只把指定渠道打进 Host／Client 产物，其余渠道在构建期替换为空模块、不进入渠道列表与设置页；`npm run build:lite` 等价于只保留飞书。未设置时行为与体积不变。实测 `--channels=feishu`：Host 10.15 MB → 4.32 MB，Client 1.89 MB → 1.48 MB。
+  Added build-time channel selection: `DSH_IM_CHANNELS` (comma separated) or `--channels=` bundles only the named channels, replacing the rest with empty modules so they disappear from the channel list and the settings page; `npm run build:lite` keeps Feishu only. Unset keeps today's behavior and size. Measured with `--channels=feishu`: Host 10.15 MB → 4.32 MB, Client 1.89 MB → 1.48 MB.
+
+## [5.11.0] - 2026-12-03
 
 ### Added / 新增
 
@@ -51,6 +81,29 @@ This file records the notable changes in each dsh-im release. Its format follows
 
 ### Fixed / 修复
 
+- 锁文件中的 `ws` 更新至 8.23.1，修复自动 pong 响应导致的内存耗尽风险（GHSA-37g9-w4hg-h9qr）。
+  Update the locked `ws` dependency to 8.23.1 to fix memory exhaustion from automatic pong responses (GHSA-37g9-w4hg-h9qr).
+
+- 修复 DSH 0.2.3 / Cordis 4.2 的根上下文访问：优先通过 `Symbol.for('cordis.root')` 解析，并保留旧版兼容路径，恢复渠道启动及会话同步；管理 RPC 正确读取受保护的服务 getter。
+  Resolve the root context through the Cordis symbol with a guarded legacy fallback, restoring channel startup and session sync on DSH 0.2.3 / Cordis 4.2; management RPC now reads guarded service getters correctly.
+- 新建 Telegram 机器人默认使用私聊和群聊发送者白名单，绑定中断后也能恢复安全默认值；已有保存策略保持不变。修复私聊话题的会话投递，并显式传递忙碌时的 steer/queue 设置。
+  New Telegram bots default to sender allowlists for private chats and groups, including interrupted onboarding recovery; saved policies remain intact. Session delivery now supports private topics and explicitly forwards the configured busy-message mode.
+- 钉钉群聊持久化最近发送者身份；企微引用文件可作为附件下载；飞书实时思考模式不再额外发送上下文注入提示。
+  Persist the latest sender identity in DingTalk groups, download quoted WeCom files as reply attachments, and suppress standalone context-injection notices in Feishu live-thinking mode.
+- 安装与卸载前检查 pnpm 主版本和已有模块布局，兼容 JSON/YAML 清单及 Windows 命令垫片，遇到不匹配时提供对应修复提示。
+  Installation and removal check the pnpm major version against the existing module layout, supporting JSON/YAML manifests and Windows command shims with actionable mismatch guidance.
+- 修复 Discord、Slack、Matrix 重试及 `/status` 超时等待在事件循环空闲时提前结束的问题；CI 现在检查已提交构建产物与源码一致。
+  Keep awaited retry and status-deadline timers active when the event loop is otherwise idle; CI now checks committed bundles against source.
+
+- 每次失败的回合都会在 `<DSH_HOME>/.dsh-im/failures.jsonl` 追加一行，带用户能引用的参考号与分类详情（错误码、原因、渠道、provider 错误码如 `STREAM_CLOSED`/`MALFORMED_RESPONSE`）。此前参考号只出现在控制台日志里，从桌面图标启动、没有捕获 stdout 时，用户回报的 `MF-…` 号在磁盘上查不到任何对应记录；文件按 2 MB 轮换保留一代，写入失败不影响向用户上报失败。
+  Every failed turn now appends one line to `<DSH_HOME>/.dsh-im/failures.jsonl`, carrying the reference id the user can quote back plus the classified detail (code, reason, channel, provider code such as `STREAM_CLOSED`/`MALFORMED_RESPONSE`). Previously the id only existed on the console, so a desktop app with no captured stdout had nothing on disk to match a reported `MF-…` id against; the file rotates at 2 MB keeping one previous generation, and a failed write never masks the failure being reported.
+- 模型轮次失败时，DSH 报告的 provider 错误码（`ACCOUNT_QUOTA` 余额不足、`PI_AI_ERROR` 上游服务异常、`INVALID_REQUEST` 请求被拒）此前不在映射表内，这类失败一律落到「任务未完成，暂时无法确定原因」的兜底提示；现在分别提示「额度或余额不足」「模型服务暂时异常」「模型请求被服务拒绝（可能是上下文过长或该模型当前不可用）」。诊断详情也不再丢弃这类大写 provider 错误码，复制诊断信息时能看到真实服务返回码，而不再只有 `reason: unknown`。
+  A failed model turn whose provider code DSH reports as `ACCOUNT_QUOTA` (balance exhausted), `PI_AI_ERROR` (upstream provider error) or `INVALID_REQUEST` (request rejected) used to fall through to the generic "the cause is unknown" notice, because those codes were missing from the provider-failure table. They now name their cause: an exhausted quota, a temporarily unavailable model service, or a request the service rejected (the context may be too long, or that model may be unavailable). The diagnostic details no longer drop such uppercase provider codes either, so the copied diagnostics carry the real service code instead of `reason: unknown` alone.
+- 富文本消息不再把 `<`、`>`、`&` 转成 HTML 实体：链路里没有任何一方会解码实体，Telegram 直接把它们显示成 `&lt;`、`&gt;`、`&amp;`，于是 `<dsh_say>` 到屏幕上是 `&lt;dsh_say&gt;`，链接里的 `?a=1&b=2` 成了 `?a=1&amp;b=2`。现在改用 Markdown 的写法 `\<`、`\>`（这是“字符而不是标签”的意思），`&` 保持原样。
+  Rich messages no longer turn `<`, `>` and `&` into HTML entities. Nothing in the chain decodes entities, so Telegram showed them literally: `<dsh_say>` arrived as `&lt;dsh_say&gt;` and `?a=1&b=2` as `?a=1&amp;b=2`. They are now written as `\<` and `\>` — markdown's way of saying "a character, not a tag" — and `&` is left alone.
+- QQ 引用消息里的图片与文件此前从未交给 Harness：`qqReplyReference` 把它们降级成 `{kind, name}`，而共享语义层只为引用文件预留了 `replyTo.files` 一个入口，图片没有任何入口。现在 `qqReplyReference` 会为带下载地址的引用附件生成惰性源，按类型放进 `replyTo.images` / `replyTo.files`（最多 4 个）；共享层的 `promptContentForInboundMessage()` 把 `replyTo.images` 并进当前消息的 `images`，与直发图片走同一条按需下载管线，引用文件则在接收时预取以避开 URL 过期。引用语音与视频仍只保留名称（语音本就有 ASR 识别文字）。引用块文案不变（不含下载地址），本地命令与交互路由仍只看当前消息的直发媒体。
+  Quoted images and files from QQ were never handed to the Harness: `qqReplyReference` degraded them to `{kind, name}`, and the shared semantic layer only had a `replyTo.files` slot — images had no entry at all. `qqReplyReference` now builds lazy sources for quoted attachments that carry a download URL and files them under `replyTo.images` / `replyTo.files` (at most four), `promptContentForInboundMessage()` merges `replyTo.images` into the current message's `images` so the Harness downloads them like freshly sent pictures, and quoted files are prefetched on receipt so their short-lived URLs do not expire in the queue. Quoted voice and video stay name-only, since a voice quote already contributes its ASR transcript. The quote block text is unchanged and carries no download URL, and local command/interaction routing still sees only the media the user sent just now.
+
 - 飞书过程卡的最终答案若包含指向本地文件的 Markdown 图片（如 `![标题画面](/tmp/host_13.png)`），飞书会以 `230099 / 200570` 拒绝整张卡，卡片从此冻结在「运行中」；目标续跑轮由于没有第二条投递路径，本轮答案也会一并丢失。现在这类图片在写入卡片前降级为 caption 文本（判据是「飞书能否渲染」：只有 `http(s)` 地址与 `img_key` 保留，绝对路径、`file:`、Windows 盘符、裸相对路径如 `06-log/shot.png`、`data:` URI 都降级），目标轮封卡失败时还会用纯文本回复补投本轮答案，并记录封卡失败的日志。方案见 `docs/方案/飞书过程卡本地图片降级与封卡回退方案.md`。
   When a Feishu step card's final answer carried a Markdown image pointing at a local file (e.g. `![screenshot](/tmp/host_13.png)`), Feishu rejected the whole card update with `230099 / 200570` and the card froze at "running"; a Goal round then lost its answer too, because it has no second delivery path. Local image targets are now degraded to their caption before the text reaches the card — the rule is "can Feishu render it": only `http(s)` URLs and `img_key`s survive, while absolute paths, `file:` URLs, Windows drives, bare relative paths such as `06-log/shot.png` and `data:` URIs degrade, a Goal round whose card cannot be sealed posts its result as a plain reply, and the skipped seal is logged. See `docs/方案/飞书过程卡本地图片降级与封卡回退方案.md`. ([#518](https://github.com/xmanrui/dsh-im/pull/518))
 
@@ -62,6 +115,8 @@ This file records the notable changes in each dsh-im release. Its format follows
 
 - 修复会话选择的完整 ID 优先级与标题绑定隔离：无前缀 ID 的精确匹配不再受标题内容或候选数量限制；在对话专属工作区内按标题绑定时保留 bot 默认目录及其他聊天的绑定，搜索期间工作区变化则拒绝旧选择。飞书接入 `/sessionlist --all` 汇总及卡片当前绑定标记；汇总跳过无效记录时保留原始序号，确保与 `/session N` 一致。
   Session selection now resolves exact non-prefixed IDs independently of titles and the candidate cap. Binding by title in a conversation workspace preserves the bot default and other chats' bindings, and rejects selections if the workspace changes during the search. Feishu now handles `/sessionlist --all` and marks the bound session in cards. Skipping invalid rows in summaries preserves the original indices used by `/session N`.
+- 企业微信收到文件或图片时，若 Host 上的企微 SDK 下载报 `Protocol "https:" not supported. Expected "http:"`（axios 落到了 HTTP 客户端），现在改用 `fetch` 下载并按 `aeskey` 解密，附件不再整体失败；SDK 能正常下载的环境行为不变。 ([#656](https://github.com/xmanrui/dsh-im/issues/656))
+  When the WeCom SDK on the Host failed the download with `Protocol "https:" not supported. Expected "http:"` (axios resolved to the HTTP client), inbound files and images are now fetched and decrypted with their `aeskey` instead of being dropped, while environments where the SDK download works keep the current behaviour. ([#656](https://github.com/xmanrui/dsh-im/issues/656))
 
 - 飞书关闭过程展示、卡片建不出来或最终封存失败时，最终答案的降级投递改为优先发 Markdown 富文本 `post`，平台拒绝富文本才退回纯文本，不再把 Markdown 源码直接摊给用户。长代码块按完整序列化后的 24,000 字节上限分段，重新打开代码围栏并计入中文、Emoji 与 JSON 转义，修好了分段后丢缩进、后续消息缺围栏的问题；投递失败不会再次向模型提交请求，话题路由与文件交付保持原流程。
   When a Feishu step card is unavailable — process display off, card creation failed or sealing failed — the final answer's fallback delivery now prefers a Markdown-rich `post` and only falls back to plain text if the platform rejects rich text, so Markdown source is no longer dumped on the user. Long code blocks are split against a 24,000-byte budget measured on the fully serialized post, re-opening the code fence and counting Chinese, emoji and JSON escaping, which fixes lost indentation and messages that lost their fence after a split. A failed delivery never re-submits the request, and topic routing and file delivery keep their existing flow.（[#399](https://github.com/xmanrui/dsh-im/pull/399)）

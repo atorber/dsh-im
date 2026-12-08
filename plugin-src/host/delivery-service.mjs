@@ -272,11 +272,21 @@ export class DeliveryService {
       return {
         botId: id,
         channel: adapter.channel,
-        suggestions: suggestions.map((suggestion) => normalizeDeliveryTarget(
-          adapter.channel,
-          suggestion,
-          { targetIdRequired: false },
-        )),
+        suggestions: suggestions.map((suggestion) => {
+          // Only the two display fields cross the management RPC boundary.
+          const { context: display, ...target } = suggestion ?? {};
+          const { speakerName, lastSpokeAt } = display ?? {};
+          const context = {
+            ...(typeof speakerName === 'string' && speakerName.trim()
+              ? { speakerName: speakerName.trim().slice(0, 80) } : {}),
+            ...(typeof lastSpokeAt === 'string' && Number.isFinite(Date.parse(lastSpokeAt))
+              ? { lastSpokeAt } : {}),
+          };
+          return {
+            ...normalizeDeliveryTarget(adapter.channel, target, { targetIdRequired: false }),
+            ...(Object.keys(context).length ? { context } : {}),
+          };
+        }),
       };
     } catch (error) {
       throw publicOperationError(error);
@@ -595,10 +605,9 @@ export class DeliveryService {
     }
     const draft = deliverySuggestionFromConversationKey(described.channel, described.conversationKey);
     if (!draft) {
-      // A key the channel persisted but no route covers stays unroutable. An
-      // older shape such as `direct:<chatId>:<threadId>` is deliberately not
-      // reinterpreted as a chat: guessing a recipient would drop the thread and
-      // message the wrong place, so the key is only reported here.
+      // A key the channel persisted but no route covers stays unroutable.
+      // Do not guess a parent chat for an unrecognized key: that would drop a
+      // thread id and message the wrong place.
       this.#warnUndelivered(sessionId, 'unroutable', described);
       return { sent: false, reason: 'unroutable' };
     }
